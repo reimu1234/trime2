@@ -39,11 +39,11 @@ android {
         }
     }
     defaultConfig {
-        applicationId = "com.nirenr.trime"
+        applicationId = "com.nirenr.trime.devtest"
         minSdk = 21
         targetSdk = 35
         versionCode = 99
-        versionName = "0.9.9"
+        versionName = "0.9.9-devtest"
 
         multiDexEnabled = true
         buildConfigField("String", "BUILDER", "\"${project.builder}\"")
