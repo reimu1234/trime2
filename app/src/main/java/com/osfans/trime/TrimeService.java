@@ -813,6 +813,8 @@ public class TrimeService extends InputMethodService {
                 break;
             default: //0
                 canCompose = (inputType > 0); //0x80000 FX重命名文本框
+                // Termux 终端视图只声明 TYPE_NULL，实体键盘仍要交给 Rime 组字。
+                if (!canCompose && isTerminalInput(attribute)) canCompose = true;
                 //if (canCompose) break;
                 //if (restarting)
                 keyboard = Rime.getCurrentRimeSchema();
@@ -848,6 +850,12 @@ public class TrimeService extends InputMethodService {
         if(event.getCode()==KeyEvent.KEYCODE_MENU||event.getCode()==KeyEvent.KEYCODE_F4
                 ||event.getCode()==KeyEvent.KEYCODE_GRAVE&&event.getMask()==KeyEvent.META_CTRL_ON){
             showMenu();return;
+        }
+        int modifierMask = ModifierState.getModifierMask();
+        if (modifierMask != 0 && !KeyEvent.isModifierKey(event.getCode())) {
+            // 独立 Ctrl/Alt 键只对下一次按键生效，先用完再清除。
+            ModifierState.clearModifiers();
+            if (mRootInputView != null) mRootInputView.invalidateAllKeys();
         }
         if (BuildConfig.DEBUG) android.util.Log.w(TAG, "onEvent: " + event);
         if (BuildConfig.DEBUG) android.util.Log.w(TAG, "onEvent:1 " + event.getCode());
@@ -964,7 +972,7 @@ public class TrimeService extends InputMethodService {
                     showMenu();
                     break;
                 default:
-                    onKey(event.getCode(), event.getMask());
+                    onKey(event.getCode(), event.getMask() | modifierMask);
                     break;
             }
         }
@@ -1098,6 +1106,12 @@ public class TrimeService extends InputMethodService {
         if (mRime == null || !mRime.isReady() || !Rime.hasMenu()) return false;
         RimeProto.Status status = mRime.getStatusCached();
         return status != null && ".default".equals(status.getSchemaId());
+    }
+
+    /** Termux 的终端视图只提供 TYPE_NULL 输入框，Esc 等按键需要直接发给应用。 */
+    private boolean isTerminalInput(EditorInfo info) {
+        if (info == null || info.packageName == null) return false;
+        return "com.termux".equals(info.packageName) || info.packageName.startsWith("com.termux.");
     }
 
     private boolean canHandleHardwareKey(int keyCode) {
@@ -1696,6 +1710,11 @@ public class TrimeService extends InputMethodService {
     private boolean handleBack(int keyCode) {
         if (keyCode == KeyEvent.KEYCODE_BACK || keyCode == KeyEvent.KEYCODE_ESCAPE) {
             if(mRootInputView.menuBack())return true;
+            if (keyCode == KeyEvent.KEYCODE_ESCAPE && isTerminalInput(getCurrentInputEditorInfo())) {
+                // 终端里 Esc 是功能键，直接交给应用而不是收起键盘。
+                sendDownUpKeyEvents(KeyEvent.KEYCODE_ESCAPE, 0);
+                return true;
+            }
             Function.printStackTrace("back");
             requestHideSelf(0);
             return true;
